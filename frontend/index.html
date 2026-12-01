@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Switchboard — Core Switch Management</title>
+
+<!-- Local CSS -->
+<link rel="stylesheet" href="styles.css">
+
+<!-- Local Tailwind CSS -->
+<script src="js/tailwind.js"></script>
+
+<!-- ✅ Local App Logic -->
+<script defer src="app.js"></script>
+
+<!-- ✅ Local Alpine.js (Loaded BEFORE app.js) -->
+<script defer src="js/alpine.min.js"></script>
+
+</head>
+<body>
+
+<div class="shell" x-data="dashboard()" x-init="init()">
+
+  <!-- Sidebar -->
+  <nav class="sidebar">
+    <div class="brand">
+      <span class="brand-mark">SB</span>
+      <div class="brand-text">
+        <div class="brand-name">Switchboard</div>
+        <div class="brand-sub">air-gapped core mgmt</div>
+      </div>
+    </div>
+
+    <div class="nav-group">
+      <button class="nav-item" :class="view === 'inventory' && 'active'" @click="view = 'inventory'">
+        <span class="nav-dot"></span> Inventory
+      </button>
+      <button class="nav-item" :class="view === 'templates' && 'active'" @click="view = 'templates'">
+        <span class="nav-dot"></span> Templates
+      </button>
+      <button class="nav-item" :class="view === 'push' && 'active'" @click="view = 'push'">
+        <span class="nav-dot"></span> Push config
+      </button>
+      <button class="nav-item" :class="view === 'diff' && 'active'" @click="view = 'diff'">
+        <span class="nav-dot"></span> Drift &amp; diff
+      </button>
+      <button class="nav-item" :class="view === 'tasks' && 'active'" @click="view = 'tasks'">
+        <span class="nav-dot"></span> Task log
+      </button>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="fleet-summary">
+        <div class="fleet-row"><span class="led led-on"></span> <span x-text="onlineCount"></span> online</div>
+        <div class="fleet-row"><span class="led led-off"></span> <span x-text="offlineCount"></span> offline</div>
+        <div class="fleet-row"><span class="led led-warn"></span> <span x-text="unreachableCount"></span> unreachable</div>
+      </div>
+      <button class="btn btn-ghost btn-small" @click="refreshStatus()" :disabled="refreshing">
+        <span x-text="refreshing ? 'Checking…' : 'Refresh status'"></span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <main class="content">
+
+    <!-- ============ INVENTORY ============ -->
+    <section x-show="view === 'inventory'" x-cloak>
+      <header class="view-header">
+        <div>
+          <h1>Device inventory</h1>
+          <p class="subtle">HP/Aruba OS-S and OS-CX Layer 3 core switches under management.</p>
+        </div>
+        <button class="btn btn-primary" @click="openDeviceForm()">Add device</button>
+      </header>
+
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th></th>
+            <th>Name</th>
+            <th>IP address</th>
+            <th>Platform</th>
+            <th>Site / role</th>
+            <th>Last seen</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <template x-for="d in devices" :key="d.id">
+            <tr>
+              <td><span class="led" :class="ledClass(d.status)" :title="d.status"></span></td>
+              <td class="mono strong" x-text="d.name"></td>
+              <td class="mono" x-text="d.ip_address"></td>
+              <td><span class="pill" x-text="platformLabel(d.platform)"></span></td>
+              <td class="subtle" x-text="[d.site, d.role].filter(Boolean).join(' · ') || '—'"></td>
+              <td class="subtle" x-text="d.last_seen ? new Date(d.last_seen).toLocaleString() : 'never'"></td>
+              <td class="row-actions">
+                <button class="link-btn" @click="openDeviceForm(d)">Edit</button>
+                <button class="link-btn danger" @click="deleteDevice(d)">Delete</button>
+              </td>
+            </tr>
+          </template>
+          <tr x-show="devices.length === 0">
+            <td colspan="7" class="empty-row">No devices yet. Add your first core switch to get started.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ============ DEVICE FORM MODAL ============ -->
+    <div class="overlay" x-show="deviceForm.open" x-cloak @click.self="deviceForm.open = false">
+      <div class="panel">
+        <h2 x-text="deviceForm.id ? 'Edit device' : 'Add device'"></h2>
+        <form @submit.prevent="saveDevice()">
+          <div class="field-grid">
+            <label>Name <input class="mono" x-model="deviceForm.name" required></label>
+            <label>IP address <input class="mono" x-model="deviceForm.ip_address" required placeholder="10.0.1.1"></label>
+            <label>Platform
+              <select x-model="deviceForm.platform">
+                <option value="aruba_os_s">Aruba/HP OS-S</option>
+                <option value="aruba_os_cx">Aruba OS-CX</option>
+              </select>
+            </label>
+            <label>SSH port <input type="number" x-model.number="deviceForm.ssh_port"></label>
+            <label>Model <input x-model="deviceForm.model" placeholder="Aruba 3810M"></label>
+            <label>Firmware <input x-model="deviceForm.firmware_version" placeholder="KB.16.10.0024"></label>
+            <label>Username <input x-model="deviceForm.username" required></label>
+            <label>Password
+              <input type="password" x-model="deviceForm.password"
+                     :placeholder="deviceForm.id ? 'Leave blank to keep current' : ''"
+                     :required="!deviceForm.id">
+            </label>
+            <label>Enable secret (optional) <input type="password" x-model="deviceForm.enable_secret"></label>
+            <label>Site <input x-model="deviceForm.site" placeholder="Bldg-A Core"></label>
+            <label>Role <input x-model="deviceForm.role" placeholder="core"></label>
+          </div>
+          <label class="full">Notes <textarea x-model="deviceForm.notes" rows="2"></textarea></label>
+          <div class="panel-actions">
+            <button type="button" class="btn btn-ghost" @click="deviceForm.open = false">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save device</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ============ TEMPLATES ============ -->
+    <section x-show="view === 'templates'" x-cloak>
+      <header class="view-header">
+        <div>
+          <h1>Config templates</h1>
+          <p class="subtle">Jinja2 templates for VLANs, SVIs, OSPF, trunks, and ACLs.</p>
+        </div>
+      </header>
+
+      <div class="template-grid">
+        <template x-for="t in templates" :key="t.id">
+          <div class="card">
+            <div class="card-top">
+              <span class="pill" x-text="t.category"></span>
+              <span class="pill pill-muted" x-text="platformLabel(t.platform)"></span>
+            </div>
+            <h3 x-text="t.name"></h3>
+            <p class="subtle" x-text="t.description"></p>
+            <button class="link-btn" @click="openPushWithTemplate(t)">Use for push →</button>
+          </div>
+        </template>
+      </div>
+    </section>
+
+    <!-- ============ PUSH CONFIG ============ -->
+    <section x-show="view === 'push'" x-cloak>
+      <header class="view-header">
+        <div>
+          <h1>Push configuration</h1>
+          <p class="subtle">Select devices, fill in a template (or paste raw config), preview, then push.</p>
+        </div>
+      </header>
+
+      <div class="push-layout">
+        <div class="push-col">
+          <label class="block-label">1. Target devices</label>
+          <div class="device-picker">
+            <template x-for="d in devices" :key="d.id">
+              <label class="checkbox-row">
+                <input type="checkbox" :value="d.id" x-model="push.deviceIds">
+                <span class="led" :class="ledClass(d.status)"></span>
+                <span class="mono" x-text="d.name"></span>
+                <span class="subtle mono" x-text="d.ip_address"></span>
+              </label>
+            </template>
+          </div>
+
+          <label class="block-label">2. Source</label>
+          <div class="tab-row">
+            <button class="tab" :class="push.source === 'template' && 'active'" @click="push.source = 'template'">Template</button>
+            <button class="tab" :class="push.source === 'raw' && 'active'" @click="push.source = 'raw'">Raw CLI</button>
+          </div>
+
+          <template x-if="push.source === 'template'">
+            <div>
+              <select x-model.number="push.templateId" @change="onTemplateSelect()">
+                <option value="">Choose a template…</option>
+                <template x-for="t in templates" :key="t.id">
+                  <option :value="t.id" x-text="t.name"></option>
+                </template>
+              </select>
+
+              <template x-if="selectedTemplate">
+                <div class="var-form">
+                  <template x-for="v in selectedTemplate.variables_spec" :key="v.name">
+                    <label>
+                      <span x-text="v.label"></span><span x-show="v.required" class="req">*</span>
+                      <input x-model="push.variables[v.name]" :placeholder="v.help_text || ''">
+                    </label>
+                  </template>
+                </div>
+              </template>
+            </div>
+          </template>
+
+          <template x-if="push.source === 'raw'">
+            <textarea class="mono code-input" rows="8" x-model="push.rawConfig"
+              placeholder="vlan 50&#10;   name &quot;Guest&quot;&#10;   exit"></textarea>
+          </template>
+
+          <label class="block-label">3. Options</label>
+          <div class="option-row">
+            <label class="checkbox-row"><input type="checkbox" x-model="push.takeBackupFirst"> Take pre-change backup</label>
+            <label class="checkbox-row"><input type="checkbox" x-model="push.dryRun"> Dry run (render only, no push)</label>
+            <label class="checkbox-row">
+              Mode:
+              <select x-model="push.mode" style="width:auto; display:inline-block; margin-left:6px;">
+                <option value="parallel">Parallel</option>
+                <option value="sequential">Sequential</option>
+              </select>
+            </label>
+          </div>
+
+          <input class="full" x-model="push.label" placeholder="Task label, e.g. 'Add Guest VLAN 50 — Bldg A core pair'">
+
+          <div class="panel-actions">
+            <button class="btn btn-ghost" @click="previewRender()">Preview render</button>
+            <button class="btn btn-primary" @click="submitPush()" :disabled="pushing">
+              <span x-text="pushing ? 'Working…' : (push.dryRun ? 'Run dry run' : 'Push to devices')"></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="push-col">
+          <label class="block-label">Preview</label>
+          <pre class="terminal" x-text="push.preview || '// rendered config will appear here'"></pre>
+
+          <template x-if="lastTask">
+            <div>
+              <label class="block-label">Result — <span x-text="lastTask.label"></span></label>
+              <table class="data-table compact">
+                <thead><tr><th>Device</th><th>Status</th><th>Detail</th></tr></thead>
+                <tbody>
+                  <template x-for="r in lastTask.results" :key="r.device_id">
+                    <tr>
+                      <td class="mono" x-text="deviceName(r.device_id)"></td>
+                      <td><span class="pill" :class="r.status === 'success' ? 'pill-ok' : 'pill-bad'" x-text="r.status"></span></td>
+                      <td class="subtle" x-text="r.error || (r.output ? r.output.slice(0,120) : '')"></td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </template>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ DIFF ============ -->
+    <section x-show="view === 'diff'" x-cloak>
+      <header class="view-header">
+        <div>
+          <h1>Config drift</h1>
+          <p class="subtle">Compare a switch's live running-config against its last backup or a baseline template.</p>
+        </div>
+      </header>
+
+      <div class="option-row" style="margin-bottom:16px;">
+        <select x-model.number="diff.deviceId">
+          <option value="">Choose a device…</option>
+          <template x-for="d in devices" :key="d.id">
+            <option :value="d.id" x-text="d.name"></option>
+          </template>
+        </select>
+        <button class="btn btn-primary" @click="runDiff()" :disabled="!diff.deviceId || diffing">
+          <span x-text="diffing ? 'Comparing…' : 'Compare to last backup'"></span>
+        </button>
+      </div>
+
+      <template x-if="diff.result">
+        <div>
+          <div class="diff-summary">
+            <span class="pill" x-text="'baseline: ' + diff.result.baseline_label"></span>
+            <span class="pill" :class="diff.result.identical ? 'pill-ok' : 'pill-bad'"
+                  x-text="diff.result.identical ? 'identical' : 'drift detected'"></span>
+            <span class="subtle" x-text="diff.result.summary.add + ' added · ' + diff.result.summary.remove + ' removed · ' + diff.result.summary.replace + ' changed'"></span>
+          </div>
+          <table class="diff-table">
+            <template x-for="(row, idx) in diff.result.rows" :key="idx">
+              <tr :class="'diff-' + row.tag">
+                <td class="diff-line-no" x-text="row.baseline_no || ''"></td>
+                <td class="mono diff-cell" x-text="row.baseline_line"></td>
+                <td class="diff-line-no" x-text="row.current_no || ''"></td>
+                <td class="mono diff-cell" x-text="row.current_line"></td>
+              </tr>
+            </template>
+          </table>
+        </div>
+      </template>
+    </section>
+
+    <!-- ============ TASK LOG ============ -->
+    <section x-show="view === 'tasks'" x-cloak>
+      <header class="view-header">
+        <div>
+          <h1>Task log</h1>
+          <p class="subtle">Every push, dry run, and rollback executed from this dashboard.</p>
+        </div>
+      </header>
+
+      <table class="data-table">
+        <thead><tr><th>Label</th><th>Mode</th><th>Status</th><th>Started</th><th>Devices</th></tr></thead>
+        <tbody>
+          <template x-for="t in tasks" :key="t.id">
+            <tr>
+              <td class="mono" x-text="t.label"></td>
+              <td class="subtle" x-text="t.mode"></td>
+              <td><span class="pill" :class="taskPillClass(t.status)" x-text="t.status"></span></td>
+              <td class="subtle" x-text="new Date(t.created_at).toLocaleString()"></td>
+              <td class="subtle" x-text="t.results ? t.results.length : 0"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </section>
+
+  </main>
+</div>
+
+</body>
+</html>

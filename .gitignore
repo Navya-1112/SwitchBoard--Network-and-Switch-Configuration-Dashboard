@@ -1,0 +1,13 @@
+data/dashboard.db
+data/dashboard.db-wal
+data/dashboard.db-shm
+data/secret.key
+data/backups/*.cfg
+data/logs/*
+!data/backups/.gitkeep
+!data/logs/.gitkeep
+wheelhouse/
+frontend/vendor/
+backend/.venv/
+__pycache__/
+*.pyc

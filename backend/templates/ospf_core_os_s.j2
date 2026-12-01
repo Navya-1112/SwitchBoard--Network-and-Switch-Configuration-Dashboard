@@ -1,0 +1,14 @@
+! OSPF core routing - Aruba/HP OS-S
+! vars: process_id (int), router_id (str), area (str, default "0.0.0.0"),
+!       networks (list of {network, wildcard})
+router ospf
+{% if router_id %}
+   router-id {{ router_id }}
+{% endif %}
+{% for net in networks %}
+   area {{ area | default("0.0.0.0") }} range {{ net.network }} {{ net.wildcard }}
+{% endfor %}
+{% for net in networks %}
+   network {{ net.network }} {{ net.wildcard }} area {{ area | default("0.0.0.0") }}
+{% endfor %}
+   exit

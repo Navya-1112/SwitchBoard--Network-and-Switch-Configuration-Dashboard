@@ -1,0 +1,14 @@
+! Extended ACL - Aruba/HP OS-S
+! vars: acl_name (str), rules (list of {action, protocol, src, dst, extra})
+!       apply_to_vlan (int, optional), apply_direction ("in"|"out", optional)
+ip access-list extended "{{ acl_name }}"
+{% for rule in rules %}
+   {{ rule.action }} {{ rule.protocol }} {{ rule.src }} {{ rule.dst }}{% if rule.extra %} {{ rule.extra }}{% endif %}
+
+{% endfor %}
+   exit
+{% if apply_to_vlan %}
+vlan {{ apply_to_vlan }}
+   ip access-group "{{ acl_name }}" {{ apply_direction | default("in") }}
+   exit
+{% endif %}

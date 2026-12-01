@@ -1,0 +1,11 @@
+! Trunk port - Aruba/HP OS-S
+! vars: port (str, e.g. "24" or "A1"), native_vlan (int), tagged_vlans (str, e.g. "10,20,30" or "10-30")
+vlan {{ native_vlan }}
+   untagged {{ port }}
+   exit
+vlan {{ tagged_vlans }}
+   tagged {{ port }}
+   exit
+interface {{ port }}
+   name "Trunk to {{ tagged_vlans }}"
+   exit

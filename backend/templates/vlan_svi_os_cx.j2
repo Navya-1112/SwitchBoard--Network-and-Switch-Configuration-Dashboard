@@ -1,0 +1,7 @@
+! VLAN + routed SVI - Aruba OS-CX
+! vars: vlan_id (int), vlan_name (str), ip_address (str), prefix_len (int)
+vlan {{ vlan_id }}
+    name {{ vlan_name }}
+interface vlan {{ vlan_id }}
+    ip address {{ ip_address }}/{{ prefix_len }}
+    no shutdown

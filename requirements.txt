@@ -1,0 +1,7 @@
+﻿fastapi
+uvicorn[standard]
+netmiko
+jinja2
+cryptography
+pydantic
+sqlalchemy

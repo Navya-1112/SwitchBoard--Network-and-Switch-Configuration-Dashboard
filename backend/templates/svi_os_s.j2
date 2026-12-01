@@ -1,0 +1,9 @@
+! SVI (routed VLAN interface) - Aruba/HP OS-S
+! vars: vlan_id (int), ip_address (str), subnet_mask (str), helper_address (str, optional)
+vlan {{ vlan_id }}
+   ip address {{ ip_address }} {{ subnet_mask }}
+{% if helper_address %}
+   ip helper-address {{ helper_address }}
+{% endif %}
+   exit
+ip routing
