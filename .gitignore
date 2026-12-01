@@ -11,3 +11,16 @@ frontend/vendor/
 backend/.venv/
 __pycache__/
 *.pyc
+# Sensitive files
+backend/data/secret.key
+backend/data/switchboard.db
+
+# Python environments
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Environment variables
+.env
+.env.*
